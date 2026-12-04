@@ -38,3 +38,5 @@ npm test
 The charter is 17 checks: forgery, expiry, capabilities, a one-shot effector failure, generation, the hybrid split, egress, the audit tip, and the cold root.
 
 MIT. Copyright 2026 Makami.AI.
+
+Author: Marcus Scott Okutsu · Independent researcher · Fresno, California
