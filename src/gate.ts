@@ -204,7 +204,7 @@ export function runCharter(now = unixNow()): CharterRow[] {
   const hybrid = proveEitherHalfInsufficient();
   check(
     "hybrid session, either half insufficient",
-    hybrid.opened === "bs-gate-session" && !hybrid.xOnly && !hybrid.kemOnly,
+    hybrid.opened === "zanshin-session" && !hybrid.xOnly && !hybrid.kemOnly,
     `opened=${hybrid.opened} xOnly=${hybrid.xOnly} kemOnly=${hybrid.kemOnly}`,
   );
 

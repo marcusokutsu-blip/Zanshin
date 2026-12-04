@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { runCharter } from "./gate.ts";
 
-test("BS-Gate charter", () => {
+test("Zanshin charter", () => {
   const rows = runCharter(1_700_000_000);
   const failed = rows.filter((row) => !row.pass);
   assert.deepEqual(

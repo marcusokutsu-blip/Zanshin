@@ -10,7 +10,7 @@ export type CapSet = Record<Cap, boolean>;
 
 export const LOCAL_PREFIX = "hmac";
 export const TRAVEL_PREFIX = "mldsa";
-const CLAIM_PREFIX = "bsgate-cap-v1";
+const CLAIM_PREFIX = "zanshin-cap-v1";
 
 export type Claims = {
   agentId: string;

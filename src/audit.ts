@@ -56,6 +56,6 @@ export class AuditLog {
 
   #tipMessage(): string {
     const last = this.lines.at(-1)?.mac ?? GENESIS;
-    return `bs-gate-v1-tip|${this.lines.length}|${last}`;
+    return `zanshin-v1-tip|${this.lines.length}|${last}`;
   }
 }

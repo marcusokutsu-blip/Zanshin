@@ -7,8 +7,8 @@ import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 
 import { concat, text, utf8 } from "./bytes.ts";
 
-export const HYBRID_SALT = utf8("bs-gate-v1-salt");
-export const HYBRID_INFO = utf8("bs-gate-v1-hybrid");
+export const HYBRID_SALT = utf8("zanshin-v1-salt");
+export const HYBRID_INFO = utf8("zanshin-v1-hybrid");
 
 export type HybridPublic = {
   x25519: Uint8Array;
@@ -72,7 +72,7 @@ export function proveEitherHalfInsufficient(): { opened: string; xOnly: boolean;
   const peer = generateHybrid();
   const packet = sealForPeer(
     { x25519: peer.x25519, mlkem: peer.mlkem },
-    utf8("bs-gate-session"),
+    utf8("zanshin-session"),
   );
   const opened = text(openForSelf(peer, packet));
   const xOnly = opensWith(peer, packet, "x");
