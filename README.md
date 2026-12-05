@@ -6,7 +6,30 @@ Zanshin is the remaining mind of Bohei-Shield: the cut that sits in front of an 
 
 This repository was BS-Gate. The claim grammar, hybrid domain, and audit tip now use the Zanshin prefixes below. Credentials issued under `bsgate-cap-v1` do not verify.
 
-It is not a device firewall. It does not install packet filters, and it does not scan files against a vendor list. A program that never presents a credential is outside the gate.
+It is not a device firewall. It does not install packet filters, and it does not scan files against a vendor list. A program that never presents a credential is outside the gate. A web app that wants the gate in front of its own handler uses `protect`. That is a software wrapper, not a device firewall. The Linux host firewall is later work.
+
+## Wrapper
+
+```ts
+import { emptyCaps, Gate, protect } from "./src/index.ts";
+
+const gate = new Gate();
+const caps = emptyCaps();
+caps.open = true;
+caps.send = true;
+const token = gate.issue("local", "app", caps, 0);
+
+const handle = protect(
+  gate,
+  { actorId: "app", token, allow: ["origin.example"] },
+  async (request, zanshin) => {
+    const upstream = await zanshin.fetch("https://origin.example/v1");
+    return new Response(await upstream.text());
+  },
+);
+```
+
+`open` is required for the inbound request. `send` is required for outbound calls. The handler must use `zanshin.fetch`. A path containing `*`, `..`, or a backslash is refused. A body carrying an injection note is refused. A host that is not on `allow` is refused. An offer without `X25519MLKEM768` is refused. A refusal does not call the handler and does not open a socket.
 
 ## Credential
 
@@ -35,7 +58,7 @@ npm install
 npm test
 ```
 
-The charter is 17 checks: forgery, expiry, capabilities, a one-shot effector failure, generation, the hybrid split, egress, the audit tip, and the cold root.
+The charter is 17 checks, plus the wrapper checks in `src/wrap.test.ts`: an owned request, a wildcard path, an injection note, an allow-listed host, and a classical-only offer.
 
 MIT. Copyright 2026 Makami.AI.
 
