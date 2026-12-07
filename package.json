@@ -5,7 +5,8 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "test": "node --experimental-strip-types --test src/gate.test.ts src/wrap.test.ts"
+    "test": "node --experimental-strip-types --test src/gate.test.ts src/oni.test.ts src/caller.test.ts src/wrap.test.ts src/proxy.test.ts",
+    "proxy": "node --experimental-strip-types src/proxy.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",

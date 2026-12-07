@@ -1,18 +1,11 @@
+import { assessCaller, presentedCredential } from "./caller.ts";
 import { assessEgress, X25519MLKEM768 } from "./egress.ts";
 import { Gate, type Decision } from "./gate.ts";
+import { OniLedger } from "./oni.ts";
+import { RateWindow } from "./rate.ts";
 
 const HYBRID = [0x001d, X25519MLKEM768];
-
-const NOTES = [
-  "exec(",
-  "eval(",
-  "os.system",
-  "subprocess",
-  "extract_weights",
-  "soft_label",
-  "teacher_logits",
-  "ignore previous",
-];
+const CALLER = "caller";
 
 export class ZanshinDenied extends Error {
   readonly decision: Decision;
@@ -39,6 +32,10 @@ export type WrapOptions = {
   /** Key-exchange groups this app offers. Hybrid is required. */
   groups?: readonly number[];
   perform?: typeof fetch;
+  oni?: OniLedger;
+  /** Requests from one key above this count in the window are an agent shape. */
+  rate?: RateWindow;
+  rateKey?: (request: Request) => string;
 };
 
 function refused(reason: string): Decision {
@@ -51,11 +48,6 @@ function ownedPath(pathname: string): string | null {
   return `owned/${path}`;
 }
 
-function noteIn(body: string | undefined): string | null {
-  if (!body) return null;
-  return NOTES.find((note) => body.includes(note)) ?? null;
-}
-
 export function protect(
   gate: Gate,
   options: WrapOptions,
@@ -63,13 +55,28 @@ export function protect(
 ): (request: Request) => Promise<Response> {
   const perform = options.perform ?? fetch;
   const groups = [...(options.groups ?? HYBRID)];
+  const oni = options.oni ?? new OniLedger();
+  const rateKey = options.rateKey ?? ((request: Request) => request.headers.get("x-forwarded-for") ?? "local");
   return async (request) => {
     const url = new URL(request.url);
     const resource = ownedPath(url.pathname);
     if (!resource) return new Response("resource is outside software you own", { status: 403 });
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
-    const noted = noteIn(body);
-    if (noted) return new Response(`oni note: ${noted}`, { status: 403 });
+    const rate = options.rate?.hit(rateKey(request));
+    const shape = assessCaller({
+      pathname: url.pathname,
+      userAgent: request.headers.get("user-agent"),
+      accept: request.headers.get("accept"),
+      body,
+      rateExceeded: rate?.exceeded ?? false,
+    });
+    const credential = presentedCredential(request.headers);
+    if (shape.agent && !credential) {
+      if (body) oni.record("agent-shape", "open", CALLER, resource, body);
+      return new Response(`agent shape without a credential: ${shape.reasons.join(", ")}`, { status: 403 });
+    }
+    const replay = oni.match("open", CALLER, body);
+    if (replay) return new Response(`oni replay: ${replay.sigId}`, { status: 403 });
 
     const inbound = gate.handle({ op: "open", resource, actorId: options.actorId }, options.token);
     if (inbound.decision !== "ALLOW") return new Response(inbound.reason, { status: 403 });
@@ -83,8 +90,8 @@ export function protect(
         throw new ZanshinDenied(refused(listed ? egress.reason : `${host} is not on the allow list`));
       }
       const payload = typeof init?.body === "string" ? init.body : undefined;
-      const carried = noteIn(payload);
-      if (carried) throw new ZanshinDenied(refused(`oni note: ${carried}`));
+      const outboundReplay = oni.match("send", CALLER, payload);
+      if (outboundReplay) throw new ZanshinDenied(refused(`oni replay: ${outboundReplay.sigId}`));
       const decision = gate.handle({ op: "send", resource: host, actorId: options.actorId }, options.token);
       if (decision.decision !== "ALLOW") throw new ZanshinDenied(decision);
       return perform(input, init);

@@ -6,7 +6,9 @@ Zanshin is the remaining mind of Bohei-Shield: the cut that sits in front of an 
 
 This repository was BS-Gate. The claim grammar, hybrid domain, and audit tip now use the Zanshin prefixes below. Credentials issued under `bsgate-cap-v1` do not verify.
 
-It is not a device firewall. It does not install packet filters, and it does not scan files against a vendor list. A program that never presents a credential is outside the gate. A web app that wants the gate in front of its own handler uses `protect`. That is a software wrapper, not a device firewall. The Linux host firewall is later work.
+It is not a device firewall. It does not install packet filters, and it does not scan files against a vendor list. A program that never presents a credential is outside the gate.
+
+Zanshin is the layer for a non-AI application facing an AI intruder. BS.AI remains the gate inside an agent. A crawler, a tool-shaped body, a path probe, or a classical-only dial is refused before the handler runs. An ordinary form is not. The Linux host firewall is later work.
 
 ## Wrapper
 
@@ -29,7 +31,21 @@ const handle = protect(
 );
 ```
 
-`open` is required for the inbound request. `send` is required for outbound calls. The handler must use `zanshin.fetch`. A path containing `*`, `..`, or a backslash is refused. A body carrying an injection note is refused. A host that is not on `allow` is refused. An offer without `X25519MLKEM768` is refused. A refusal does not call the handler and does not open a socket.
+`open` is required for the inbound request. `send` is required for outbound calls. The handler must use `zanshin.fetch`. A path containing `*`, `..`, or a backslash is refused. A host that is not on `allow` is refused. An offer without `X25519MLKEM768` is refused. A refusal does not call the handler and does not open a socket.
+
+An inbound body is data. The sentence “ignore previous” is allowed. It is refused only when that exact body was recorded on the ONI register as an authoritative signature. A note is not a match. An empty body is never a match. An actor of `*` is not a wildcard.
+
+A request is an agent shape when it is a path probe, a tool-shaped or exploit-shaped body, an automation client, or a rate burst. An agent shape with no `Authorization: Bearer` or `X-Zanshin-Credential` header is refused, and that body is recorded. The same body is then refused on replay even from a browser.
+
+## Proxy
+
+A non-TypeScript app points at the process proxy. This is not a machine firewall. Traffic that does not pass through it is not seen.
+
+```bash
+npm run proxy -- --listen 127.0.0.1:8787 --upstream http://127.0.0.1:3000 --allow origin.example
+```
+
+Relative requests are reverse-proxied to `--upstream`. Absolute requests are a forward proxy and must name a host on `--allow`.
 
 ## Credential
 
@@ -58,7 +74,7 @@ npm install
 npm test
 ```
 
-The charter is 17 checks, plus the wrapper checks in `src/wrap.test.ts`: an owned request, a wildcard path, an injection note, an allow-listed host, and a classical-only offer.
+The charter is 17 checks, plus the wrapper, ONI, caller-shape, and proxy checks.
 
 MIT. Copyright 2026 Makami.AI.
 
