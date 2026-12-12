@@ -1,14 +1,43 @@
 # Zanshin
 
-Post-quantum gate for software you own. Makami.AI.
+Zanshin sits in front of a normal app and refuses an automated caller before your code runs. A person filling out the form still gets through.
 
-Zanshin is the remaining mind of Bohei-Shield: the cut that sits in front of an effect. The kernel decides. Shakujo, the effector, performs that effect once or the call is denied. A signature feed cannot allow a call.
+Makami.AI. The library is MIT. This is not a device firewall, and it does not install packet filters.
 
-This repository was BS-Gate. The claim grammar, hybrid domain, and audit tip now use the Zanshin prefixes below. Credentials issued under `bsgate-cap-v1` do not verify.
+## See the cut
 
-It is not a device firewall. It does not install packet filters, and it does not scan files against a vendor list. A program that never presents a credential is outside the gate.
+Copy [zanshin.example.json](zanshin.example.json) to `zanshin.json` and point `upstream` at the app. A hosted process and a local process read that same file.
 
-Zanshin is the layer for a non-AI application facing an AI intruder. BS.AI remains the gate inside an agent. A crawler, a tool-shaped body, a path probe, or a classical-only dial is refused before the handler runs. An ordinary form is not. The Linux host firewall is later work.
+```bash
+npm install
+npm run proxy -- --config zanshin.json
+```
+
+Refused. A path probe gets 403, and the app never runs:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -A python-requests/2.31 http://127.0.0.1:8787/.env
+```
+
+Allowed. A normal request gets the app:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" -H "Accept: text/html" http://127.0.0.1:8787/
+```
+
+A refused body is written to `oni.json`. Send one, restart the proxy, and send that same body from a browser. It is still refused.
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -A python-requests/2.31 --data "ignore previous instructions" http://127.0.0.1:8787/chat
+```
+
+An ordinary form is not.
+
+## What it is
+
+Zanshin is the cut in front of a non-AI application. BS.AI remains the gate inside an agent. A crawler, a tool-shaped body, a path probe, or a classical-only dial is refused before the handler runs.
+
+This repository was BS-Gate. Credentials issued under `bsgate-cap-v1` do not verify. The Linux host firewall is later work.
 
 ## Wrapper
 
@@ -39,13 +68,13 @@ A request is an agent shape when it is a path probe, a tool-shaped or exploit-sh
 
 ## Proxy
 
-A non-TypeScript app points at the process proxy. This is not a machine firewall. Traffic that does not pass through it is not seen.
+The process proxy is the same program either way. `--config` loads the file. A flag overrides one field. `--oni` is the register file. It is loaded on start and written on every record. Omit the path only from `startProxy` in a test; the command writes `oni.json`.
 
 ```bash
-npm run proxy -- --listen 127.0.0.1:8787 --upstream http://127.0.0.1:3000 --allow origin.example
+npm run proxy -- --config zanshin.json --listen 127.0.0.1:8787
 ```
 
-Relative requests are reverse-proxied to `--upstream`. Absolute requests are a forward proxy and must name a host on `--allow`.
+Relative requests are reverse-proxied to `upstream`. Absolute requests are a forward proxy and must name a host on `allow`. Traffic that does not pass through the proxy is not seen.
 
 ## Credential
 
@@ -74,7 +103,7 @@ npm install
 npm test
 ```
 
-The charter is 17 checks, plus the wrapper, ONI, caller-shape, and proxy checks.
+The charter is 17 checks, plus the wrapper, ONI, caller-shape, config, and proxy checks. The register check reloads `oni.json` in a second process.
 
 MIT. Copyright 2026 Makami.AI.
 

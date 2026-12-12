@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
+import { listenParts, parseConfig, resolveConfig, type ConfigOverrides } from "./config.ts";
 import { emptyCaps } from "./credential.ts";
 import { Gate } from "./gate.ts";
 import { OniLedger } from "./oni.ts";
@@ -13,6 +15,8 @@ export type ProxyOptions = {
   allow?: readonly string[];
   rateLimit?: number;
   windowMs?: number;
+  /** Persisted ONI register. Omit it and the register dies with the process. */
+  oniPath?: string;
 };
 
 function headerMap(req: IncomingMessage): Headers {
@@ -39,7 +43,7 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
   caps.open = true;
   caps.send = true;
   const token = gate.issue("local", "proxy", caps, 0);
-  const oni = new OniLedger();
+  const oni = options.oniPath ? OniLedger.open(options.oniPath) : new OniLedger();
   const rate = new RateWindow(options.rateLimit ?? 30, options.windowMs ?? 10_000);
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -102,25 +106,38 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
   };
 }
 
-function arg(name: string): string | undefined {
-  const index = process.argv.indexOf(name);
-  return index === -1 ? undefined : process.argv[index + 1];
+export function configFromArgs(argv: string[]): { listenHost: string; listenPort: number; upstream?: string; allow: string[]; oniPath: string; rateLimit: number; windowMs: number } {
+  const read = (name: string): string | undefined => {
+    const index = argv.indexOf(name);
+    return index === -1 ? undefined : argv[index + 1];
+  };
+  const file = read("--config");
+  const flags: ConfigOverrides = {};
+  const listen = read("--listen");
+  if (listen) flags.listen = listen;
+  const upstream = read("--upstream");
+  if (upstream) flags.upstream = upstream;
+  const allow = read("--allow");
+  if (allow !== undefined) flags.allow = allow.split(",").map((item) => item.trim()).filter(Boolean);
+  const oni = read("--oni");
+  if (oni) flags.oni = oni;
+  const resolved = resolveConfig(file ? parseConfig(readFileSync(file, "utf8")) : {}, flags);
+  const parts = listenParts(resolved.listen);
+  return {
+    listenHost: parts.host,
+    listenPort: parts.port,
+    upstream: resolved.upstream,
+    allow: resolved.allow,
+    oniPath: resolved.oni,
+    rateLimit: resolved.rateLimit,
+    windowMs: resolved.windowMs,
+  };
 }
 
 const invoked = process.argv[1]?.endsWith("proxy.ts") || process.argv[1]?.endsWith("proxy.js");
 if (invoked) {
-  const listen = arg("--listen") ?? "127.0.0.1:8787";
-  const [listenHost, listenPort] = listen.split(":");
-  const allow = (arg("--allow") ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  startProxy({
-    listenHost,
-    listenPort: Number(listenPort || 8787),
-    upstream: arg("--upstream"),
-    allow,
-  }).then((proxy) => {
+  const config = configFromArgs(process.argv);
+  startProxy(config).then((proxy) => {
     process.stdout.write(`zanshin proxy ${proxy.url}\n`);
   });
 }

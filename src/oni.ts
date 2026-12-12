@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export type ThreatSignature = {
   sigId: string;
@@ -22,6 +23,7 @@ function digestOf(payload: Record<string, unknown>): string {
 export class OniLedger {
   readonly signatures = new Map<string, ThreatSignature>();
   #prev = "0".repeat(64);
+  #file: string | null = null;
 
   static fingerprint(body: string | undefined): string {
     const norm = (body ?? "").toLowerCase().split(/\s+/u).filter(Boolean).join(" ");
@@ -32,6 +34,15 @@ export class OniLedger {
   static sigId(category: string, envType: string, bodyHash: string, resource: string): string {
     const raw = `${category}|${envType}|${bodyHash}|${resource}`;
     return `oni-${createHash("sha256").update(raw).digest("hex").slice(0, 12)}`;
+  }
+
+  /** Load a register from disk. A missing file starts empty and is written on the next record. */
+  static open(file: string): OniLedger {
+    const oni = new OniLedger();
+    oni.#file = file;
+    if (!existsSync(file)) return oni;
+    oni.#load(readFileSync(file, "utf8"));
+    return oni;
   }
 
   record(
@@ -50,6 +61,7 @@ export class OniLedger {
       existing.hitCount += 1;
       existing.authoritative = existing.authoritative || authoritative;
       existing.digest = digestOf(this.#payload(existing));
+      this.#save();
       return existing;
     }
     const sig: ThreatSignature = {
@@ -67,6 +79,7 @@ export class OniLedger {
     sig.digest = digestOf(this.#payload(sig));
     this.#prev = sig.digest;
     this.signatures.set(sigId, sig);
+    this.#save();
     return sig;
   }
 
@@ -98,6 +111,28 @@ export class OniLedger {
 
   exportRecords(): ThreatSignature[] {
     return [...this.signatures.values()];
+  }
+
+  #save(): void {
+    if (!this.#file) return;
+    const tmp = `${this.#file}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify({ records: this.exportRecords() })}\n`);
+    renameSync(tmp, this.#file);
+  }
+
+  #load(text: string): void {
+    const parsed = JSON.parse(text) as { records?: unknown };
+    if (!Array.isArray(parsed.records)) throw new Error("oni register rejected");
+    this.signatures.clear();
+    this.#prev = "0".repeat(64);
+    for (const item of parsed.records) {
+      const sig = item as ThreatSignature;
+      if (!sig || typeof sig.sigId !== "string" || typeof sig.bodyHash !== "string") {
+        throw new Error("oni register rejected");
+      }
+      this.signatures.set(sig.sigId, sig);
+      this.#prev = sig.digest || this.#prev;
+    }
   }
 
   #payload(sig: ThreatSignature): Record<string, unknown> {

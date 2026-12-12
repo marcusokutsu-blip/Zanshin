@@ -151,14 +151,14 @@ export function runCharter(now = unixNow()): CharterRow[] {
   const allowed = gate.handle({ op: "call", resource: "editor", actorId: "scribe" }, local, now);
   check("local HMAC call", allowed.decision === "ALLOW", allowed.reason);
 
-  const forged = `${local.slice(0, -1)}${local.endsWith("A") ? "B" : "A"}`;
+  const forged = flipProof(local);
   const forgedDecision = gate.handle({ op: "call", resource: "editor", actorId: "scribe" }, forged, now);
   check("forged HMAC", forgedDecision.decision === "DENY", forgedDecision.reason);
 
   const traveled = gate.handle({ op: "open", resource: "owned/notes.txt", actorId: "scribe" }, travel, now);
   check("ML-DSA open", traveled.decision === "ALLOW" && traveled.effect === "open:owned/notes.txt", traveled.reason);
 
-  const forgedTravel = `${travel.slice(0, -1)}${travel.endsWith("A") ? "B" : "A"}`;
+  const forgedTravel = flipProof(travel);
   const forgedTravelDecision = gate.handle(
     { op: "open", resource: "owned/notes.txt", actorId: "scribe" },
     forgedTravel,
@@ -225,6 +225,13 @@ export function runCharter(now = unixNow()): CharterRow[] {
   gate.bindColdRoot();
   check("SLH-DSA cold root binds the ML-DSA key", gate.coldRootHolds(), "root signature");
   return rows;
+}
+
+function flipProof(token: string): string {
+  const cut = token.lastIndexOf(".");
+  const proof = token.slice(cut + 1);
+  const flipped = proof[0] === "A" ? "B" : "A";
+  return `${token.slice(0, cut + 1)}${flipped}${proof.slice(1)}`;
 }
 
 export function egressOf(groups: number[]): EgressVerdict {
