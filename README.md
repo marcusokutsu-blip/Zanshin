@@ -33,6 +33,14 @@ curl -s -o /dev/null -w "%{http_code}\n" -A python-requests/2.31 --data "ignore 
 
 An ordinary form is not.
 
+## Kagome
+
+Kagome keeps a live cryptographic bill of materials under the proxy: X25519, ML-KEM-768, and XChaCha20-Poly1305. A classical-only egress offer is recorded as refused. `kagomePath` rewrites that bill on every observation.
+
+The bill is CycloneDX and names NIST IR 8547. It does not claim the proxy meets Executive Order 14412. Those dates, 31 December 2030 for key establishment and 31 December 2031 for signatures, apply to federal high-value and high-impact systems.
+
+Pass `wrapPeer` and an outbound body is sealed with X25519 plus ML-KEM-768 before it leaves the gate. Either half alone cannot open it.
+
 ## What it is
 
 Zanshin is the cut in front of a non-AI application. BS.AI remains the gate inside an agent. A crawler, a tool-shaped body, a path probe, or a classical-only dial is refused before the handler runs.

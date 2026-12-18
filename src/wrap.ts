@@ -3,6 +3,7 @@ import { assessEgress, X25519MLKEM768 } from "./egress.ts";
 import { Gate, type Decision } from "./gate.ts";
 import { OniLedger } from "./oni.ts";
 import { RateWindow } from "./rate.ts";
+import type { Kagome } from "./kagome.ts";
 
 const HYBRID = [0x001d, X25519MLKEM768];
 const CALLER = "caller";
@@ -33,6 +34,7 @@ export type WrapOptions = {
   groups?: readonly number[];
   perform?: typeof fetch;
   oni?: OniLedger;
+  kagome?: Kagome;
   /** Requests from one key above this count in the window are an agent shape. */
   rate?: RateWindow;
   rateKey?: (request: Request) => string;
@@ -87,6 +89,9 @@ export function protect(
       const listed = options.allow.some((name) => name.toLowerCase() === host);
       const egress = assessEgress(groups);
       if (!listed || !egress.allow) {
+        if (!egress.allow) {
+          options.kagome?.note({ name: "classical-only", primitive: "kem", state: "refused", asset: host });
+        }
         throw new ZanshinDenied(refused(listed ? egress.reason : `${host} is not on the allow list`));
       }
       const payload = typeof init?.body === "string" ? init.body : undefined;

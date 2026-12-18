@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { listenParts, parseConfig, resolveConfig, type ConfigOverrides } from "./config.ts";
 import { emptyCaps } from "./credential.ts";
 import { Gate } from "./gate.ts";
+import { Kagome } from "./kagome.ts";
 import { OniLedger } from "./oni.ts";
 import { RateWindow } from "./rate.ts";
 import { protect, ZanshinDenied } from "./wrap.ts";
+import { sealForPeer, type HybridPublic } from "./hybrid.ts";
+import { utf8 } from "./bytes.ts";
 
 export type ProxyOptions = {
   listenHost?: string;
@@ -17,6 +20,10 @@ export type ProxyOptions = {
   windowMs?: number;
   /** Persisted ONI register. Omit it and the register dies with the process. */
   oniPath?: string;
+  /** Persisted cryptographic bill of materials. */
+  kagomePath?: string;
+  /** When set, an outbound body is hybrid-sealed to this peer before it leaves the gate. */
+  wrapPeer?: HybridPublic;
 };
 
 function headerMap(req: IncomingMessage): Headers {
@@ -34,7 +41,7 @@ function remoteOf(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "local";
 }
 
-export async function startProxy(options: ProxyOptions = {}): Promise<{ url: string; close: () => Promise<void>; oni: OniLedger }> {
+export async function startProxy(options: ProxyOptions = {}): Promise<{ url: string; close: () => Promise<void>; oni: OniLedger; kagome: Kagome }> {
   const host = options.listenHost ?? "127.0.0.1";
   const port = options.listenPort ?? 0;
   const upstream = options.upstream;
@@ -44,7 +51,16 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
   caps.send = true;
   const token = gate.issue("local", "proxy", caps, 0);
   const oni = options.oniPath ? OniLedger.open(options.oniPath) : new OniLedger();
+  const kagome = new Kagome(options.kagomePath);
   const rate = new RateWindow(options.rateLimit ?? 30, options.windowMs ?? 10_000);
+  const allow = [...(options.allow ?? [])];
+  if (upstream) {
+    try {
+      allow.push(new URL(upstream).hostname);
+    } catch {
+      /* relative upstream is refused later */
+    }
+  }
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const absolute = req.url?.startsWith("http://") || req.url?.startsWith("https://");
@@ -60,8 +76,9 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
       {
         actorId: "proxy",
         token,
-        allow: options.allow ?? [],
+        allow,
         oni,
+        kagome,
         rate,
         rateKey: () => remoteOf(req),
       },
@@ -70,12 +87,16 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
         if (!upstream) return new Response("no upstream configured", { status: 502 });
         const inbound = new URL(inner.url);
         const target = new URL(inbound.pathname + inbound.search, upstream);
-        const forwarded = await fetch(target, {
-          method: inner.method,
-          headers: inner.headers,
-          body,
-        });
-        return new Response(forwarded.body, { status: forwarded.status, headers: forwarded.headers });
+        let outbound: string | undefined = body;
+        if (options.wrapPeer && body) {
+          outbound = Buffer.from(sealForPeer(options.wrapPeer, utf8(body))).toString("base64");
+          kagome.note({ name: "X25519+ML-KEM-768", primitive: "kem", state: "used", asset: target.hostname });
+        }
+        const headers = new Headers(inner.headers);
+        headers.delete("content-length");
+        headers.delete("transfer-encoding");
+        headers.delete("host");
+        return ctx.fetch(target, { method: inner.method, headers, body: outbound });
       },
     );
     let response: Response;
@@ -99,6 +120,7 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
   return {
     url: `http://${host}:${bound}`,
     oni,
+    kagome,
     close: () =>
       new Promise((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

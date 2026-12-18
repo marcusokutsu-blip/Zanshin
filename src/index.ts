@@ -6,6 +6,8 @@ export { OniLedger } from "./oni.ts";
 export { assessCaller, presentedCredential } from "./caller.ts";
 export { parseConfig, resolveConfig } from "./config.ts";
 export { startProxy } from "./proxy.ts";
+export { Kagome } from "./kagome.ts";
+export { sealForPeer, openForSelf, generateHybrid } from "./hybrid.ts";
 export type { ZanshinConfig } from "./config.ts";
 export type { Action, Cap, CapSet, CharterRow, Decision } from "./gate.ts";
 export type { WrapOptions, ZanshinContext, ZanshinFetch } from "./wrap.ts";
