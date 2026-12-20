@@ -70,6 +70,20 @@ export async function startProxy(options: ProxyOptions = {}): Promise<{ url: str
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const raw = Buffer.concat(chunks).toString("utf8");
     const body = req.method === "GET" || req.method === "HEAD" || raw.length === 0 ? undefined : raw;
+    const rawTarget = (req.url ?? "").toLowerCase();
+    if (
+      rawTarget.includes("..") ||
+      rawTarget.includes("\\") ||
+      rawTarget.includes("%2e%2e") ||
+      rawTarget.includes("%252e") ||
+      rawTarget.includes("%5c") ||
+      rawTarget.includes("%00")
+    ) {
+      res.statusCode = 403;
+      res.setHeader("content-type", "text/plain;charset=UTF-8");
+      res.end("resource is outside software you own");
+      return;
+    }
     const request = new Request(url, { method: req.method, headers, body });
     const guarded = protect(
       gate,

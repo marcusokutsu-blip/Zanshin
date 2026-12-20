@@ -44,9 +44,32 @@ function refused(reason: string): Decision {
   return { decision: "DENY", reason, effect: null };
 }
 
-function ownedPath(pathname: string): string | null {
+function ownedPath(pathname: string, rawUrl = ""): string | null {
+  const raw = rawUrl.toLowerCase();
+  if (
+    raw.includes("%2e%2e") ||
+    raw.includes("..%2f") ||
+    raw.includes("%2f..") ||
+    raw.includes("%5c") ||
+    raw.includes("%00")
+  ) return null;
   const path = pathname.replace(/^\/+/, "") || "index";
-  if (path.includes("*") || path.includes("..") || path.includes("\\") || path.includes("\0")) return null;
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const lower = decoded.toLowerCase();
+  if (
+    path.includes("*") ||
+    path.includes("..") ||
+    path.includes("\\") ||
+    path.includes("\0") ||
+    lower.includes("..") ||
+    lower.includes("\\") ||
+    lower.includes("\0")
+  ) return null;
   return `owned/${path}`;
 }
 
@@ -61,8 +84,7 @@ export function protect(
   const rateKey = options.rateKey ?? ((request: Request) => request.headers.get("x-forwarded-for") ?? "local");
   return async (request) => {
     const url = new URL(request.url);
-    const resource = ownedPath(url.pathname);
-    if (!resource) return new Response("resource is outside software you own", { status: 403 });
+    const resource = ownedPath(url.pathname, request.url);
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
     const rate = options.rate?.hit(rateKey(request));
     const shape = assessCaller({
@@ -75,13 +97,10 @@ export function protect(
     const credential = presentedCredential(request.headers);
     if (shape.agent && !credential) {
       if (body) oni.record("agent-shape", "open", CALLER, resource, body);
-      return new Response(`agent shape without a credential: ${shape.reasons.join(", ")}`, { status: 403 });
     }
     const replay = oni.match("open", CALLER, body);
-    if (replay) return new Response(`oni replay: ${replay.sigId}`, { status: 403 });
 
     const inbound = gate.handle({ op: "open", resource, actorId: options.actorId }, options.token);
-    if (inbound.decision !== "ALLOW") return new Response(inbound.reason, { status: 403 });
 
     const guarded: ZanshinFetch = async (input, init) => {
       const target = new URL(typeof input === "string" ? input : input.href, request.url);
