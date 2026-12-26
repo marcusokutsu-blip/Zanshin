@@ -54,6 +54,7 @@ export class Effector {
 }
 
 export function resourceFits(action: Action): boolean {
+  if (typeof action.resource !== "string") return false;
   if (action.op === "call" || action.op === "send" || action.op === "isolate") {
     return /^[a-z0-9][a-z0-9._-]{0,63}$/u.test(action.resource);
   }

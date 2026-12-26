@@ -85,6 +85,7 @@ export function protect(
   return async (request) => {
     const url = new URL(request.url);
     const resource = ownedPath(url.pathname, request.url);
+    if (!resource) return new Response("resource is outside software you own", { status: 403 });
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
     const rate = options.rate?.hit(rateKey(request));
     const shape = assessCaller({
@@ -97,10 +98,13 @@ export function protect(
     const credential = presentedCredential(request.headers);
     if (shape.agent && !credential) {
       if (body) oni.record("agent-shape", "open", CALLER, resource, body);
+      return new Response(`agent shape without a credential: ${shape.reasons.join(", ")}`, { status: 403 });
     }
     const replay = oni.match("open", CALLER, body);
+    if (replay) return new Response(`oni replay: ${replay.sigId}`, { status: 403 });
 
     const inbound = gate.handle({ op: "open", resource, actorId: options.actorId }, options.token);
+    if (inbound.decision !== "ALLOW") return new Response(inbound.reason, { status: 403 });
 
     const guarded: ZanshinFetch = async (input, init) => {
       const target = new URL(typeof input === "string" ? input : input.href, request.url);
